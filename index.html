@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phòng thử đồ ảo 3D</title>
+<meta name="claude:search" content="Demo web bán quần áo có phòng thử đồ 3D. Nhập số đo, chọn mẫu nam hoặc nữ, mặc thử áo, quần, váy, đầm, xem heatmap chật rộng, nhận gợi ý size và so sánh hai size. Virtual fitting room.">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f1f7;--card:#fff;--ink:#241b35;--mute:#6d6480;--line:#ddd7e8;--acc:#5b2d8e;--on:#fff;--tape:#f2c230}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17121f;--card:#221b2e;--ink:#eee9f7;--mute:#a79dba;--line:#3a3149;--acc:#b98cf0;--on:#1b1128;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#17121f;--card:#221b2e;--ink:#eee9f7;--mute:#a79dba;--line:#3a3149;--acc:#b98cf0;--on:#1b1128;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Be Vietnam Pro',system-ui,sans-serif}
+header,main,section{max-width:1200px;margin:auto;padding:12px 16px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px;margin:0}h2{font-size:17px}
+main{display:grid;grid-template-columns:1fr 360px;gap:14px}
+#stage{position:relative;height:78vh;min-height:460px;border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#fff,#d9d2e6)}
+#stage.night{background:radial-gradient(circle at 50% 35%,#453862,#120e1a)}
+canvas{display:block;touch-action:none;cursor:grab}
+.bar{position:absolute;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.top{top:8px}.bot{bottom:8px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;cursor:pointer}
+button.on{background:var(--acc);color:var(--on);border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--tape)}
+aside{background:var(--card);border-radius:18px;padding:14px;max-height:78vh;overflow:auto}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+label.s{display:grid;grid-template-columns:90px 1fr 56px;gap:8px;margin:6px 0;align-items:center}
+input[type=range]{width:100%;accent-color:var(--acc)}
+table{width:100%;border-collapse:collapse;margin:8px 0}td,th{border-bottom:1px solid var(--line);padding:4px;text-align:left}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.sw{width:28px;height:28px;border-radius:50%;padding:0}.sw.on{outline:3px solid var(--tape)}
+.rec{border-left:4px solid var(--tape);padding:6px 10px;background:var(--bg)}
+small{color:var(--mute)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+#grid div{background:var(--card);border-radius:12px;padding:12px}
+#grid i{display:block;height:8px;border-radius:4px;margin-bottom:8px}
+@media(max-width:800px){main{grid-template-columns:1fr;padding:8px}#stage{height:62vh}aside{max-height:none}}
+</style></head><body>
+<header><h1>Phòng thử đồ ảo</h1><b id="cart">Giỏ hàng: 0</b></header>
+<main>
+<div id="stage">
+ <div class="bar top" id="view"></div>
+ <div class="bar bot" id="opts"></div>
+</div>
+<aside><div class="row" id="tabs"></div><div id="panel"></div></aside>
+</main>
+<section><h2>Sản phẩm</h2><div id="grid"></div></section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), SZ=['S','M','L','XL'], PI=Math.PI;
+const BODY={f:{h:160,w:50,nguc:84,eo:66,hong:92,vai:37},m:{h:170,w:63,nguc:91,eo:76,hong:93,vai:43}};
+const NAME={vai:'Vai',nguc:'Ngực',eo:'Eo',hong:'Hông',dai:'Dài',h:'Chiều cao',w:'Cân nặng'};
+// base = số đo size S, ease = độ dư chuẩn [min,max] (cm), st = độ co giãn
+const ITEMS=[
+{id:'tee',n:'Áo thun boxy',t:'top',p:199,c:['#e9e4da','#3b3551','#c2566b'],st:4,sl:.2,base:{vai:40,nguc:94,eo:90,hong:94,dai:60},ease:{vai:[1,6],nguc:[8,18],eo:[10,30],hong:[2,16]}},
+{id:'shirt',n:'Sơ mi fit',t:'top',p:329,c:['#f7f7fb','#8fb3d9','#2f4f4a'],st:1,sl:.34,base:{vai:37,nguc:90,eo:78,hong:94,dai:61},ease:{vai:[0,3],nguc:[5,12],eo:[6,18],hong:[3,12]}},
+{id:'pants',n:'Quần âu suông',t:'bottom',p:399,c:['#2c2a33','#9a866b','#e5ded0'],st:2,leg:1.35,base:{eo:64,hong:92,dai:90},ease:{eo:[0,4],hong:[3,10]}},
+{id:'jean',n:'Quần jeans ôm',t:'bottom',p:449,c:['#3f608c','#1f2633','#8aa5c4'],st:4,leg:1,base:{eo:65,hong:90,dai:90},ease:{eo:[0,3],hong:[0,5]}},
+{id:'skirt',n:'Chân váy chữ A',t:'bottom',p:279,c:['#7b3f61','#22202a','#c9a227'],st:1,fl:1.35,f:1,base:{eo:64,hong:92,dai:48},ease:{eo:[0,4],hong:[3,14]}},
+{id:'dress',n:'Đầm liền chữ A',t:'dress',p:499,c:['#b23a55','#285e61','#e7b7c8'],st:2,fl:1.45,f:1,sl:.1,base:{vai:35,nguc:86,eo:68,hong:94,dai:92},ease:{vai:[-2,3],nguc:[2,10],eo:[2,10],hong:[3,16]}}];
+const STEP={vai:1.5,nguc:5,eo:5,hong:5,dai:2};
+const S={g:'f',b:{...BODY.f},wear:{top:null,bottom:null,dress:'dress'},size:{},col:{},heat:true,tape:false,pose:'Đứng',night:false,cmp:false,gu:0,tab:'Số đo',cur:'dress',cart:0};
+let saved=false;
+try{const d=JSON.parse(localStorage.getItem('fit'));if(d){S.g=d.g;S.b=d.b;saved=true}}catch(e){}
+ITEMS.forEach(i=>{S.size[i.id]=1;S.col[i.id]=0});
+const item=id=>ITEMS.find(i=>i.id===id);
+const dims=(it,k)=>{const o={};for(const z in it.base)o[z]=it.base[z]+(it.t==='bottom'&&z==='dai'?(it.f?2:2):STEP[z])*k;return o};
+
+/* ===== Độ vừa và gợi ý size ===== */
+function fit(it,k){const d=dims(it,k),r={};
+ for(const z in it.ease){const e=d[z]-S.b[z],lo=it.ease[z][0]+(z==='vai'?0:S.gu),hi=it.ease[z][1]+(z==='vai'?0:S.gu);
+  const tight=Math.max(0,lo-e-(z==='vai'?0:it.st)),loose=Math.max(0,e-hi);
+  r[z]={e,tight,loose,c:tight>4?'#e0342f':tight>0?'#f28c28':loose>0?'#3b82f6':'#2fae66',
+   t:tight>0?'chật '+Math.ceil(tight)+' cm':loose>0?'rộng '+Math.ceil(loose)+' cm':'vừa'}}
+ const ideal=S.b.h*(it.id==='dress'?.57:it.f?.3:it.t==='bottom'?.57:.385),x=d.dai-ideal,lim=it.id==='dress'||it.id==='skirt'?7:4;
+ r.dai={e:x,tight:Math.max(0,-x-lim),loose:Math.max(0,x-lim),c:x<-lim?'#f28c28':x>lim?'#3b82f6':'#2fae66',t:x<-lim?'hơi ngắn':x>lim?'hơi dài':'vừa'};
+ return r}
+const score=(it,k)=>Object.values(fit(it,k)).reduce((s,z)=>s+z.tight*2+z.loose,0);
+function recommend(it){const a=[0,1,2,3].sort((x,y)=>score(it,x)-score(it,y));return{main:a[0],alt:a[1],none:Object.values(fit(it,a[0])).some(z=>z.tight>4||z.loose>10)}}
+
+/* ===== Cảnh 3D ===== */
+const stage=$('stage');let R;
+try{R=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){stage.insertAdjacentHTML('beforeend','<p style="padding:60px;color:#241b35">Máy này không hỗ trợ 3D.</p>')}
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,1,2000),root=new THREE.Group();scene.add(root);
+const hemi=new THREE.HemisphereLight(0xffffff,0x6a5a80,.75),sun=new THREE.DirectionalLight(0xffffff,.55);sun.position.set(80,200,160);scene.add(hemi,sun);
+const floor=new THREE.Mesh(new THREE.CylinderGeometry(55,58,3,64),new THREE.MeshLambertMaterial({color:0x8d7fa6}));floor.position.y=-3;scene.add(floor);
+if(R){R.setPixelRatio(Math.min(devicePixelRatio,2));stage.prepend(R.domElement)}
+
+const mat=c=>new THREE.MeshLambertMaterial({color:c,side:2,vertexColors:c===undefined});
+const lerp=(a,b,t)=>a+(b-a)*t;
+function at(tb,y){if(y<=tb[0][0])return tb[0].slice(1);for(let i=1;i<tb.length;i++)if(y<=tb[i][0]){const a=tb[i-1],b=tb[i];let t=(y-a[0])/(b[0]-a[0]);t=t*t*(3-2*t)*.6+t*.4;return a.slice(1).map((v,j)=>lerp(v,b[j+1],t))}return tb[tb.length-1].slice(1)}
+/* dựng khối bằng các lát cắt elip: f(y) trả về [rx,rz] */
+function loft(y0,y1,f,color,bust=0){const N=40,M=48,p=[],col=[],idx=[],C=new THREE.Color();
+ for(let i=0;i<=N;i++){const y=lerp(y0,y1,i/N),[rx,rz]=f(y);C.set(typeof color==='function'?color(y):color);
+  for(let j=0;j<M;j++){const a=j/M*2*PI,s=Math.sin(a),b=bust&&s>0?bust*Math.exp(-(((y-S.b.h*.715)/(S.b.h*.03))**2))*s*Math.abs(Math.sin(2*a))**.5:0;
+   p.push(rx*Math.cos(a),y,rz*s+b);col.push(C.r,C.g,C.b)}}
+ for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*M+j,b=i*M+(j+1)%M;idx.push(a,a+M,b,b,a+M,b+M)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();
+ return new THREE.Mesh(g,mat())}
+const rad=(c,k)=>{const x=c/(2*PI*Math.sqrt((1+k*k)/2));return[x,x*k]};
+function ball(p,r,sx,sy,sz,c,x,y,z){const m=new THREE.Mesh(new THREE.SphereGeometry(r,32,20),mat(c));m.scale.set(sx,sy,sz);m.position.set(x,y,z);p.add(m);return m}
+
+let limbs=[];
+function person(sizes){const G=new THREE.Group(),b=S.b,H=b.h,f=S.g==='f',skin='#d9a883';
+ const n=rad(b.nguc,.7),w=rad(b.eo,.72),h=rad(b.hong,.72),sw=b.vai/2;
+ const T=[[H*.45,h[0]*.8,h[1]*.8],[H*.51,...h],[H*.56,h[0]*.94,h[1]*.9],[H*.62,...w],[H*.715,...n],[H*.77,n[0],n[1]*.9],[H*.81,sw,n[1]*.7],[H*.835,sw*.55,n[1]*.5],[H*.85,5.5,5.5],[H*.89,5,5]];
+ const bust=f?2.6:0;
+ G.add(loft(H*.45,H*.89,y=>at(T,y),skin,bust));
+ ball(G,H*.062,.88,1.1,.95,skin,0,H*.933,0);
+ ball(G,H*.066,.94,1.05,1,'#2b1d18',0,H*.948,-1.6);
+ if(f)ball(G,H*.05,1,1.4,.6,'#2b1d18',0,H*.89,-6);
+ [-4,4].forEach(x=>ball(G,.8,1,1,1,'#2b1d18',x*.8,H*.938,H*.0585));
+ const th=rad(b.hong*.59,1)[0],leg=[[H*.04,3.4],[H*.09,3.8],[H*.2,th*.66],[H*.28,th*.58],[H*.4,th*.88],[H*.5,th]];
+ const armR=rad(b.nguc*.31,1)[0],arm=[[-H*.34,2.5],[-H*.25,armR*.72],[-H*.17,armR*.7],[-H*.08,armR*.95],[0,armR],[2.5,armR*.5]];
+ const cf=(it,k)=>{const r=fit(it,k),base=it.c[S.col[it.id]];return z=>S.heat&&r[z]?r[z].c:base};
+ const top=sizes.dress||sizes.top,bot=sizes.dress?null:sizes.bottom;
+ let topHem=null;
+ /* thân áo / đầm */
+ const torsoCloth=(it,k,extra)=>{const d=dims(it,k),col=cf(it,k),hem=H*.825-d.dai,low=Math.max(hem,H*.5);
+  const size=[[H*.51,d.hong],[H*.62,d.eo],[H*.715,d.nguc],[H*.77,d.nguc]];
+  const zone=y=>col(y<low+3&&it.t!=='dress'?'dai':y<H*.57?'hong':y<H*.66?'eo':y<H*.78?'nguc':'vai');
+  const r=y=>{const body=at(T,y);let rx=body[0]+.7+extra,rz=body[1]+.7+extra;
+   if(y<H*.79){const g=rad(at(size,y)[0],.72);rx=Math.max(rx,g[0]+extra);rz=Math.max(rz,g[1]+extra)}
+   else rx=Math.max(rx,Math.min(d.vai/2,sw+4));return[rx,rz]};
+  G.add(loft(low,H*.842,r,zone,bust));
+  if(it.t==='dress')G.add(loft(hem,H*.51,y=>{const t=(H*.51-y)/(H*.51-hem),a=r(H*.51),m=1+(it.fl-1)*t;return[a[0]*m,a[1]*m]},y=>col(y<hem+6?'dai':'hong')));
+  return low};
+ if(bot){const it=item(bot.id),k=bot.k,d=dims(it,k),col=cf(it,k),wy=H*.615;
+  const r=y=>{const body=at(T,y),g=rad(at([[H*.51,d.hong],[wy,d.eo]],y)[0],.72);return[Math.max(body[0]+.4,g[0]),Math.max(body[1]+.4,g[1])]};
+  if(it.fl){const hem=wy-d.dai,y1=H*.51;G.add(loft(y1,wy,r,y=>col(y>H*.57?'eo':'hong')));
+   G.add(loft(hem,y1,y=>{const t=(y1-y)/(y1-hem),a=r(y1),m=1+(it.fl-1)*t;return[a[0]*m,a[1]*m]},y=>col(y<hem+5?'dai':'hong')))}
+  else G.add(loft(H*.455,wy,r,y=>col(y>H*.57?'eo':'hong')))}
+ if(top){const it=item(top.id);topHem=torsoCloth(it,top.k,bot?.6:0)}
+ /* chân */
+ [-1,1].forEach(s=>{const L=new THREE.Group();L.position.set(s*h[0]*.48,H*.5,0);
+  const m=loft(H*.04,H*.5,y=>{const r=at(leg,y)[0];return[r,r]},skin);m.position.y=-H*.5;L.add(m);
+  ball(L,4.2,1,.7,2.1,'#2b2433',0,-H*.488,4);
+  if(bot&&!item(bot.id).fl){const it=item(bot.id),d=dims(it,bot.k),col=cf(it,bot.k),end=Math.max(H*.03,H*.615-d.dai),ex=Math.max(0,(d.hong-b.hong)*.12);
+   const c=loft(end,H*.495,y=>{let r=at(leg,y)[0]+.6+ex;if(it.leg>1)r=Math.max(r,th*.68*it.leg*.85);r=Math.min(r,h[0]*.54+ex*.5);return[r,r]},y=>col(y<end+8?'dai':'hong'));c.position.y=-H*.5;L.add(c)}
+  G.add(L);limbs.push({o:L,s,t:'leg'})});
+ /* tay */
+ [-1,1].forEach(s=>{const A=new THREE.Group();A.position.set(s*(sw-1.5),H*.795,0);
+  A.add(loft(-H*.34,2.5,y=>{const r=at(arm,y)[0];return[r,r]},skin));ball(A,3.2,.8,1.4,.6,skin,0,-H*.36,0);
+  if(top){const it=item(top.id),d=dims(it,top.k),col=cf(it,top.k),ex=Math.max(.6,(d.nguc-b.nguc)/14);
+   A.add(loft(-H*it.sl,3.4,y=>{const r=y>0?lerp(armR+ex,armR*.7,y/3.4):at(arm,y)[0]+ex;return[r,r]},col('vai')))}
+  G.add(A);limbs.push({o:A,s,t:'arm'})});
+ if(S.tape)[['nguc',.715,n],['eo',.62,w],['hong',.51,h]].forEach(([z,y,r])=>{const pts=[];for(let i=0;i<64;i++){const a=i/64*2*PI;pts.push(new THREE.Vector3((r[0]+4)*Math.cos(a),H*y,(r[1]+4)*Math.sin(a)))}
+  G.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xf2c230})))});
+ return G}
+
+const outfit=()=>{const o={};for(const t in S.wear){const id=S.wear[t];if(id)o[t]={id,k:S.size[id]}}return o};
+function build(){
+ root.traverse(o=>{if(o.geometry){o.geometry.dispose();o.material.dispose()}});root.clear();limbs=[];
+ const o=outfit();
+ if(S.cmp&&S.cur){const it=item(S.cur),k=S.size[S.cur],r=recommend(it),other=r.main===k?r.alt:r.main;
+  [k,other].sort().forEach((s,i)=>{const p=person({...o,[it.t]:{id:it.id,k:s}});p.position.x=i?32:-32;root.add(p)})}
+ else root.add(person(o))}
+
+/* ===== Camera: kéo để xoay, cuộn hoặc chụm để phóng ===== */
+let rot=0,trot=0,ty=85,tty=85,dist=390,tdist=390;const pts=new Map();let pinch=0;
+const zoom=v=>tdist=Math.min(600,Math.max(110,v));
+if(R){const el=R.domElement;
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);pts.set(e.pointerId,e)};
+ el.onpointerup=el.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
+ el.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;pts.set(e.pointerId,e);
+  if(pts.size===1){trot+=(e.clientX-p.clientX)*.01;tty=Math.min(S.b.h,Math.max(10,tty+(e.clientY-p.clientY)*.25))}
+  else{const [a,c]=[...pts.values()],d=Math.hypot(a.clientX-c.clientX,a.clientY-c.clientY);if(pinch)zoom(tdist*pinch/d);pinch=d}};
+ el.addEventListener('wheel',e=>{e.preventDefault();zoom(tdist+e.deltaY*.3)},{passive:false});
+ new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}).observe(stage);
+ (function loop(t=0){requestAnimationFrame(loop);
+  rot+=(trot-rot)*.12;ty+=(tty-ty)*.1;dist+=(tdist-dist)*.1;
+  root.children.forEach(p=>p.rotation.y=rot);
+  const walk=S.pose==='Đi bộ'?Math.sin(t/260):0;
+  limbs.forEach(l=>{if(l.t==='leg')l.o.rotation.x=walk*l.s*.35;
+   else{l.o.rotation.z=l.s*(S.pose==='Giơ tay'?2.5:.13);l.o.rotation.x=-walk*l.s*.4}});
+  const fitW=cam.aspect<.8?.8/cam.aspect:1;
+  cam.position.set(0,ty+10,dist*(S.cmp?1.15:1)*fitW);cam.lookAt(0,ty,0);R.render(scene,cam)})()}
+
+/* ===== Giao diện ===== */
+function btn(p,text,fn,on){const e=document.createElement('button');e.textContent=text;if(on)e.className='on';e.onclick=fn;p.appendChild(e);return e}
+function focus(y,d,a=0){tty=S.b.h*y;zoom(d);trot=a+Math.round((trot-a)/(2*PI))*2*PI}
+function toolbar(){const v=$('view'),o=$('opts');v.innerHTML=o.innerHTML='';
+ [['Trước',0],['Nghiêng',-PI/2],['Sau',PI]].forEach(([n,a])=>btn(v,n,()=>focus(.52,390,a)));
+ [['Vai',.79,160],['Ngực',.72,160],['Eo',.62,160],['Hông',.51,170],['Chiều dài',.3,260]].forEach(([n,y,d])=>btn(v,n,()=>focus(y,d)));
+ ['Đứng','Đi bộ','Giơ tay'].forEach(p=>btn(o,p,()=>{S.pose=p;toolbar()},S.pose===p));
+ const tog=(k,n)=>btn(o,n,()=>{S[k]=!S[k];stage.classList.toggle('night',S.night);hemi.intensity=S.night?.5:.75;update()},S[k]);
+ tog('heat','Heatmap');tog('tape','Thước đo');tog('cmp','So 2 size');tog('night','Buổi tối')}
+function panel(){const t=$('tabs'),p=$('panel');t.innerHTML=p.innerHTML='';
+ ['Số đo','Chọn đồ','Size'].forEach(n=>btn(t,n,()=>{S.tab=n;panel()},S.tab===n));
+ const add=(h,c)=>{const e=document.createElement('div');e.innerHTML=h||'';if(c)e.className=c;p.appendChild(e);return e};
+ if(S.tab==='Số đo'){const g=add('','row');
+  [['f','Mẫu nữ'],['m','Mẫu nam']].forEach(([k,n])=>btn(g,n,()=>{S.g=k;S.b={...BODY[k]};S.wear=k==='f'?{top:null,bottom:null,dress:'dress'}:{top:'tee',bottom:'pants',dress:null};S.cur=k==='f'?'dress':'tee';update()},S.g===k));
+  [['h',145,190],['w',38,100],['vai',32,52],['nguc',72,120],['eo',56,110],['hong',78,125]].forEach(([k,a,z])=>{
+   const l=add(`<label class="s">${NAME[k]}<input type="range" min="${a}" max="${z}" value="${S.b[k]}"><b>${S.b[k]} ${k==='w'?'kg':'cm'}</b></label>`),i=l.querySelector('input');
+   i.oninput=()=>{S.b[k]=+i.value;l.querySelector('b').textContent=i.value+(k==='w'?' kg':' cm');build()}});
+  const r=add('','row');
+  btn(r,'Ước lượng 3 vòng từ cao, nặng',()=>{const b=S.b,d=b.w/(b.h/100)**2-(S.g==='f'?19.5:21.8),o=BODY[S.g],c=(v,a,z)=>Math.round(Math.min(z,Math.max(a,v)));
+   b.nguc=c(o.nguc+d*2.4,72,120);b.eo=c(o.eo+d*2.8,56,110);b.hong=c(o.hong+d*2.2,78,125);update()});
+  btn(r,saved?'Xóa hồ sơ đã lưu':'Đồng ý lưu hồ sơ',()=>{try{saved?localStorage.removeItem('fit'):localStorage.setItem('fit',JSON.stringify({g:S.g,b:S.b}));saved=!saved}catch(e){}panel()});
+  add('<small>Đo vòng ngực chỗ đầy nhất, eo chỗ nhỏ nhất, hông chỗ nở nhất. Số ước lượng chỉ để tham khảo. Không lưu vẫn thử đồ được; nếu lưu, số đo chỉ nằm trên trình duyệt này.</small>')}
+ if(S.tab==='Chọn đồ'){
+  ITEMS.filter(i=>S.g==='f'||!i.f).forEach(i=>{const on=S.wear[i.t]===i.id,r=add('','row');
+   btn(r,`${on?'✓ ':''}${i.n}, ${i.p}k`,()=>{wear(i.id,!on)},on);
+   if(on)i.c.forEach((c,n)=>{const s=btn(r,'',()=>{S.col[i.id]=n;S.heat=false;S.cur=i.id;update()},S.col[i.id]===n);s.classList.add('sw');s.style.background=c;s.setAttribute('aria-label','Màu '+(n+1))})});
+  add('<small>Mặc được áo cùng quần hoặc váy. Đầm thay cả bộ. Chọn màu sẽ tắt heatmap để xem màu thật.</small>')}
+ if(S.tab==='Size'){const worn=Object.values(S.wear).filter(Boolean);
+  if(!worn.length){add('Hãy chọn một món ở bước Chọn đồ.');return}
+  if(!worn.includes(S.cur))S.cur=worn[0];
+  const a=add('','row');worn.forEach(id=>btn(a,item(id).n,()=>{S.cur=id;update()},S.cur===id));
+  const g=add('<small>Gu mặc</small>','row');[['Ôm',-3],['Vừa',0],['Rộng',5]].forEach(([n,v])=>btn(g,n,()=>{S.gu=v;update()},S.gu===v));
+  const it=item(S.cur),k=S.size[it.id],rc=recommend(it),s=add('','row');
+  SZ.forEach((n,i)=>btn(s,n+(i===rc.main?' ★':''),()=>{S.size[it.id]=i;update()},i===k));
+  const why=i=>{const bad=Object.entries(fit(it,i)).filter(([,z])=>z.t!=='vừa').map(([z,v])=>NAME[z].toLowerCase()+' '+v.t);return bad.join(', ')||'vừa ở mọi điểm đo'};
+  add((rc.none?'<b>Chưa size nào thật sự vừa món này.</b><br>Gần nhất: ':'Nên chọn ')+`<b>size ${SZ[rc.main]}</b>: ${why(rc.main)}.<br>Thay thế <b>${SZ[rc.alt]}</b>: ${why(rc.alt)}.`,'rec');
+  const d=dims(it,k),f=fit(it,k);
+  add(`<table><tr><th>Size ${SZ[k]}</th><th>Đồ</th><th>Bạn</th><th>Độ vừa</th></tr>${Object.keys(f).map(z=>`<tr><td>${NAME[z]}</td><td>${d[z]}</td><td>${z==='dai'?'–':S.b[z]}</td><td><span class="dot" style="background:${f[z].c}"></span>${f[z].t}</td></tr>`).join('')}</table><small>Đơn vị cm. Đỏ, cam: chật. Xanh lá: vừa. Xanh dương: rộng. Hình 3D minh họa phom, không phải ảnh thật.</small>`);
+  btn(add('','row'),'Thêm cả bộ vào giỏ',()=>{S.cart+=worn.length;$('cart').textContent='Giỏ hàng: '+S.cart},true)}}
+function wear(id,on){const i=item(id);
+ if(on){if(i.t==='dress')S.wear.top=S.wear.bottom=null;else S.wear.dress=null;S.wear[i.t]=id;S.cur=id}else S.wear[i.t]=null;update()}
+function grid(){$('grid').innerHTML='';ITEMS.forEach(i=>{const d=document.createElement('div');d.innerHTML=`<i style="background:${i.c[0]}"></i><b>${i.n}</b><p>${i.p}.000 đ</p>`;
+ btn(d,'Thử ngay',()=>{if(i.f&&S.g==='m'){S.g='f';S.b={...BODY.f};S.wear={top:null,bottom:null,dress:null}}S.tab='Size';wear(i.id,true);stage.scrollIntoView({behavior:'smooth'})});$('grid').appendChild(d)})}
+function update(){build();toolbar();panel()}
+if(saved&&S.g==='m'){S.wear={top:'tee',bottom:'pants',dress:null};S.cur='tee'}
+grid();update();
+</script></body></html>
