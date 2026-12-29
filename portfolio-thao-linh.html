@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pham Le Thao Linh – Portfolio</title>
+<meta name="claude:search" content="A bilingual English and Vietnamese personal portfolio page with sections for introduction, education, projects, experience, travel and hobbies. Clean pastel layout with a language toggle.">
+<style>
+:root{color-scheme:light;--bg:#fbf7fc;--ink:#3b2f4f;--soft:#6d5f82;--rose:#b4527a;--line:#e3d5ec;--band:#efe4f5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1e1828;--ink:#f0e8f7;--soft:#bcaecf;--rose:#f0a3c2;--line:#3c3150;--band:#2b2239}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1e1828;--ink:#f0e8f7;--soft:#bcaecf;--rose:#f0a3c2;--line:#3c3150;--band:#2b2239}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 system-ui,sans-serif}
+.w{max-width:52rem;margin:auto;padding:0 1.25rem}
+nav{display:flex;flex-wrap:wrap;gap:1.1rem;align-items:center;padding-top:1rem}
+a{color:var(--rose)}
+nav a{text-decoration:none}
+button{margin-left:auto;font:inherit;color:var(--ink);background:var(--band);border:0;border-radius:2rem;padding:.3rem 1rem;cursor:pointer}
+header{padding:5rem 0 4rem}
+h1{font-size:clamp(2.4rem,9vw,4.5rem);line-height:1.15;margin:0 0 1rem;letter-spacing:-.02em}
+header p{color:var(--soft);max-width:34rem;margin:0}
+section{display:grid;grid-template-columns:11rem 1fr;gap:1.5rem;border-top:1px solid var(--line);padding:2.5rem 0}
+h2{margin:0;font-size:1.15rem;color:var(--rose)}
+h3{margin:0;font-size:1.05rem}
+section p{margin:.2rem 0 1.4rem;color:var(--soft)}
+section p:last-child{margin-bottom:0}
+footer{background:var(--band);padding:2rem 0;margin-top:2rem}
+@media (max-width:36rem){section{grid-template-columns:1fr;gap:.8rem}header{padding:3rem 0 2.5rem}}
+</style>
+</head>
+<body>
+<div class="w">
+<nav>
+  <a href="#edu" data-vi="Học vấn">Education</a>
+  <a href="#exp" data-vi="Kinh nghiệm">Experience</a>
+  <a href="#me" data-vi="Cá nhân">Personal</a>
+  <button id="lang">Tiếng Việt</button>
+</nav>
+<header>
+  <h1 data-vi="Phạm Lê Thảo Linh">Pham Le Thao Linh</h1>
+  <p data-vi="Sinh viên ngành Công nghệ thông tin và Chuyển đổi số tại Đại học Kinh tế Quốc dân, Hà Nội.">Information Technology and Digital Transformation student at National Economics University, Hanoi.</p>
+</header>
+<main>
+<section id="edu">
+  <h2 data-vi="Học vấn">Education</h2>
+  <div>
+    <h3 data-vi="Đại học Kinh tế Quốc dân">National Economics University</h3>
+    <p data-vi="Công nghệ thông tin và Chuyển đổi số, khóa 66, chương trình chất lượng cao.">Information Technology and Digital Transformation, cohort 66, high-quality program.</p>
+    <h3 data-vi="Kỹ năng lập trình">Programming</h3>
+    <p>Python, SQL</p>
+  </div>
+</section>
+<section>
+  <h2 data-vi="Dự án">Projects</h2>
+  <div>
+    <h3>Neustore</h3>
+    <p data-vi="Dự án cá nhân, đã có website hoạt động.">A personal project with a live website.</p>
+    <h3 data-vi="Website hiến máu">Blood donation website</h3>
+    <p data-vi="Quản lý hiến máu cho sinh viên Hà Nội.">Managing blood donation for students in Hanoi.</p>
+  </div>
+</section>
+<section id="exp">
+  <h2 data-vi="Kinh nghiệm">Experience</h2>
+  <div>
+    <h3>Golden Gate</h3>
+    <p data-vi="Thực tập sinh thương hiệu cho Union Pizza.">Branding intern for the Union Pizza brand.</p>
+    <h3 data-vi="CLB Tranh biện NEU">NEU Debate Club</h3>
+    <p data-vi="Ban sự kiện.">Events committee.</p>
+  </div>
+</section>
+<section id="me">
+  <h2 data-vi="Cá nhân">Personal</h2>
+  <div>
+    <h3 data-vi="Sở thích">Hobby</h3>
+    <p>Dancesport</p>
+  </div>
+</section>
+</main>
+</div>
+<footer><div class="w" data-vi="Cảm ơn bạn đã ghé thăm.">Thanks for visiting.</div></footer>
+<script>
+const items = document.querySelectorAll('[data-vi]');
+items.forEach(e => e.dataset.en = e.textContent);
+let vi = false;
+document.getElementById('lang').onclick = function () {
+  vi = !vi;
+  items.forEach(e => e.textContent = vi ? e.dataset.vi : e.dataset.en);
+  document.documentElement.lang = vi ? 'vi' : 'en';
+  this.textContent = vi ? 'English' : 'Tiếng Việt';
+};
+</script>
+</body>
+</html>
